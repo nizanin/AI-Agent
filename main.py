@@ -5,7 +5,7 @@ import argparse
 from google.genai import types
 from prompts import system_prompt
 from call_function import available_functions
-import json
+import functions.call_function as cf
 
 
 def main():
@@ -45,13 +45,29 @@ def main():
         print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
 
     # Sprawdzenie, czy model zwrócił funkcję do wywołania
+    function_results = []
     if response.function_calls:
-        for func_call in response.function_calls:
-            try:
-                args_dict = json.loads(func_call.args)  # zamienia string JSON na dict
-            except Exception:
-                args_dict = func_call.args  # jeżeli nie JSON, zostawiamy oryginał
-            print(f"Calling function: {func_call.name}({args_dict})")
+        for function_call in response.function_calls:
+            function_call_result = cf.call_function(function_call, args.verbose)
+
+        if not function_call_result.parts:
+            raise RuntimeError("Function call returned no parts")
+
+        function_response = function_call_result.parts[0].function_response
+
+        if function_response is None:
+            raise RuntimeError("Missing function_response")
+
+        if function_response.response is None:
+            raise RuntimeError("Missing function response content")
+
+        # zapisujemy wynik
+        function_results.append(function_call_result.parts[0])
+
+        # verbose output
+        if args.verbose:
+            print(f"-> {function_response.response['result']}")
+
     else:
         # Jeżeli nie ma funkcji, wypisz zwykły tekst
         if response.contents:
